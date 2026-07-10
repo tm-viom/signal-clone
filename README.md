@@ -346,27 +346,40 @@ first paint, so there's no white flash.
 
 ## Verification
 
-The app was driven end-to-end rather than merely typechecked.
-
-- **Backend:** 39 assertions over REST authorization (a non-participant cannot read, post
-  to, or react in a foreign conversation), admin enforcement, DM get-or-create idempotency,
-  `client_id` de-duplication, and the full WebSocket lifecycle — ack, delivery, read
-  receipts, typing, presence on connect *and* disconnect, error frames that don't kill the
-  socket, and the offline delivery backlog.
-- **Frontend:** 47 Playwright assertions across two concurrent browser sessions, covering
-  live message delivery, typing indicators, ticks reaching blue while the recipient is
-  viewing, toasts for inactive conversations, group admin controls, replies quoting the
-  right parent, reactions, theme persistence, search, the mobile two-screen layout, and the
-  registration flow. Console and page errors are asserted to be zero.
-
-Two real bugs were found and fixed this way: the connection manager was evicting dead
-sockets on a failed send, which made the endpoint's cleanup a no-op and stranded users as
-permanently "online"; and the hover action row was `opacity-0` but still in flow, squeezing
-every message bubble.
+The app is driven end-to-end rather than merely typechecked. Both suites run against a
+live server and a freshly seeded database.
 
 ```bash
-cd backend && .venv/bin/python -m app.seed   # reset to a known state
+# 1. Reset to a known state, with the backend and frontend already running
+cd backend && .venv/bin/python -m app.seed
+
+# 2. Backend: 39 assertions (REST + WebSocket)
+cd backend && .venv/bin/python scripts/verify_backend.py
+
+# 3. Frontend: 47 assertions in two real browser sessions
+cd backend && .venv/bin/python -m app.seed     # re-seed first; the backend suite mutates data
+cd frontend && npx playwright install chromium && npm run test:e2e
 ```
+
+- **`backend/scripts/verify_backend.py`** — REST authorization (a non-participant cannot
+  read, post to, or react in a foreign conversation), admin enforcement, DM get-or-create
+  idempotency, `client_id` de-duplication, and the full WebSocket lifecycle: ack, delivery,
+  read receipts, typing, presence on connect *and* disconnect, error frames that don't kill
+  the socket, and the offline delivery backlog.
+- **`frontend/e2e/verify-ui.mjs`** — two concurrent Playwright sessions (Alice and Bob):
+  live message delivery, typing indicators, ticks turning blue while the recipient is
+  viewing, toasts for inactive conversations, group admin controls, replies quoting the
+  right parent, reactions, theme persistence, search, the mobile two-screen layout, and the
+  registration flow. Console and page errors are asserted to be zero. Screenshots land in
+  `frontend/e2e/output/`.
+
+Both suites assume nobody else is signed in. A stray browser tab logged in as a seeded user
+keeps that user *online*, which legitimately changes presence and delivery assertions.
+
+This is not decoration — it caught two real bugs. The connection manager was evicting dead
+sockets on a failed send, which made the endpoint's cleanup a no-op and stranded users as
+permanently "online"; and the message hover-action row was `opacity-0` but still in flow,
+silently squeezing every bubble.
 
 ---
 
@@ -425,6 +438,7 @@ backend/
     ws/          connection manager, event fan-out, /ws endpoint
     seed.py      idempotent demo data
   alembic/       migrations
+  scripts/       verify_backend.py — end-to-end REST + WebSocket assertions
 
 frontend/
   app/
@@ -434,6 +448,7 @@ frontend/
   hooks/         React Query wrappers
   lib/           api client, socket, cache updates, types, utils
   providers/     auth, theme, query, toast, websocket
+  e2e/           verify-ui.mjs — two-browser Playwright suite
 ```
 
 `docs/PHASE0_DESIGN.md` holds the original design document — schema, API surface, and
