@@ -1,0 +1,39 @@
+# Render Blueprint for the FastAPI backend.
+#
+# The frontend does NOT belong here — it goes to Vercel, whose build inlines the
+# NEXT_PUBLIC_* vars into the client bundle.
+#
+# Free-tier caveats, stated plainly:
+#   * Free web services cannot mount a persistent disk, so signal.db lives on the
+#     container's ephemeral filesystem. The entrypoint runs `seed --if-empty`, so each
+#     cold container comes up with the full demo dataset — but messages you send are
+#     lost when the instance restarts. That is the right trade for a demo.
+#   * Free instances sleep after ~15 minutes idle and take ~30s to wake. The first
+#     request (and the first WebSocket handshake) after a sleep will be slow.
+#   * To make data durable: upgrade the plan and add a `disk:` block mounted at /data
+#     with DATABASE_URL=sqlite+aiosqlite:////data/signal.db, or switch to Postgres.
+#     See the README's deploy section — no query changes are needed either way.
+
+services:
+  - type: web
+    name: signal-clone-api
+    runtime: docker
+    plan: free
+    region: oregon
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        value: sqlite+aiosqlite:///./signal.db
+      # Generated once by Render and kept across deploys. Never commit a real secret.
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MOCK_OTP
+        value: "123456"
+      # Set to a JSON array containing the exact Vercel origin, e.g.
+      #   ["https://signal-clone.vercel.app"]
+      # Left unsynced so it can be updated without a code change.
+      - key: CORS_ORIGINS
+        sync: false
