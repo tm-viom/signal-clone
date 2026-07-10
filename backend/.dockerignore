@@ -1,0 +1,15 @@
+# Without this, `COPY . .` bakes the local virtualenv and — worse — the local
+# signal.db into the image. A shipped database silently defeats `seed --if-empty`:
+# the container boots believing it already has data, and never seeds the volume.
+.venv/
+__pycache__/
+*.py[cod]
+
+# Local database. The container creates its own via `alembic upgrade head`.
+*.db
+*.db-wal
+*.db-shm
+
+.env
+.pytest_cache/
+scripts/

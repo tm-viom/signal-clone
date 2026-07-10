@@ -1,0 +1,53 @@
+# Fly.io config for the FastAPI backend.
+#
+# The frontend is NOT deployed here — it goes to Vercel, whose build inlines the
+# NEXT_PUBLIC_* vars into the client bundle.
+#
+# Deploy:
+#   cd backend
+#   flyctl launch --no-deploy --copy-config --name <unique-name>   # first time only
+#   flyctl volumes create signal_data --size 1 --region sjc
+#   flyctl secrets set JWT_SECRET="$(openssl rand -hex 32)"
+#   flyctl secrets set CORS_ORIGINS='["https://<your-vercel-app>.vercel.app"]'
+#   flyctl deploy
+
+app = "signal-clone-api"
+primary_region = "sjc"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  # Four slashes: three for the URL scheme, one for the absolute path onto the volume.
+  # This is what makes messages survive a restart, unlike the free Render tier.
+  DATABASE_URL = "sqlite+aiosqlite:////data/signal.db"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+
+  # Do NOT let Fly stop the machine on idle. WebSocket clients hold long-lived
+  # connections; a suspended machine drops every socket and silently marks all its
+  # users offline. Keeping one machine warm is the whole point of choosing Fly here.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "15s"   # migrations + seed run before uvicorn binds
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+# The connection manager is an in-memory user_id -> set[socket] map, so a second
+# machine would hold half the sockets and silently fail to fan messages out.
+# Scaling past one machine needs Redis pub/sub first. Keep this at 1.
+[mounts]
+  source = "signal_data"
+  destination = "/data"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
