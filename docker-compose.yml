@@ -1,0 +1,35 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: sqlite+aiosqlite:////data/signal.db
+      JWT_SECRET: dev-secret-change-me-in-production
+      CORS_ORIGINS: '["http://localhost:3000"]'
+    volumes:
+      # SQLite lives on a named volume, so `docker compose down` does not take your
+      # conversations with it. The seed script is idempotent, so a restart is safe.
+      - signal-db:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Baked into the client bundle at build time, so they point at the browser's
+        # view of the backend (localhost), not the compose network name.
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+        NEXT_PUBLIC_WS_URL: ws://localhost:8000/ws
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  signal-db:
