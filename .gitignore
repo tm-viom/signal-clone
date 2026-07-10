@@ -1,0 +1,25 @@
+# Python
+backend/.venv/
+__pycache__/
+*.py[cod]
+backend/.env
+
+# Database (regenerate with `python -m app.seed`)
+*.db
+*.db-wal
+*.db-shm
+
+# Node / Next.js
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env.local
+frontend/test-results/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+
+# TS build info
+frontend/tsconfig.tsbuildinfo
